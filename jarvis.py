@@ -30,6 +30,10 @@ import turtle
 import smtplib      #library to send email
 import PyPDF2
 from PIL import Image
+import re
+
+SONGS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "songs")
+SUPPORTED_AUDIO_EXTENSIONS = (".mp3", ".wav", ".ogg", ".flac", ".m4a")
 
 engine = pyttsx3.init()
 voices = engine.getProperty('voices')
@@ -164,6 +168,102 @@ def NasaNews(API_KEY):
     print(f"CopyRight by {copyR}\n")
     print(f"Title: {Title}\n")
     print(f"FileName: {FileName}\n")
+
+def get_local_songs(songs_dir=SONGS_DIR):
+    """Return sorted audio filenames stored in the repository songs directory."""
+    if not os.path.isdir(songs_dir):
+        return []
+    return sorted(
+        entry
+        for entry in os.listdir(songs_dir)
+        if os.path.isfile(os.path.join(songs_dir, entry))
+        and entry.lower().endswith(SUPPORTED_AUDIO_EXTENSIONS)
+    )
+
+
+def _extract_song_query(query):
+    """Strip local-song trigger phrases from a voice command."""
+    cleaned = query.lower()
+    trigger_pattern = (
+        r"\b(?:"
+        r"play\s+(?:a\s+|any\s+|random\s+|local\s+)?songs?\s+(?:from\s+(?:the\s+)?(?:folder|directory|songs))?"
+        r"|play\s+(?:some\s+|local\s+)?music\s+(?:from\s+(?:the\s+)?(?:folder|directory|songs))?"
+        r"|play\s+from\s+(?:the\s+)?(?:folder|directory|songs)"
+        r"|play\s+(?:a\s+|any\s+|random\s+|local\s+)?songs?"
+        r"|play\s+(?:some\s+|local\s+)?music"
+        r"|list\s+songs?"
+        r")\b"
+    )
+    cleaned = re.sub(trigger_pattern, " ", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return cleaned
+
+
+def _open_audio_file(song_path):
+    """Open an audio file using the OS default media player."""
+    if sys.platform == "win32":
+        os.startfile(song_path)
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", song_path])
+    else:
+        subprocess.Popen(["xdg-open", song_path])
+
+
+def playLocalSong(query="", songs_dir=SONGS_DIR):
+    """List or play a song from the repository songs directory."""
+    songs = get_local_songs(songs_dir)
+    if not songs:
+        speak(
+            "No songs were found in the songs folder. "
+            "Please add audio files like mp3 or wav to the songs directory and try again."
+        )
+        return None
+
+    lowered = query.lower()
+    if "list songs" in lowered or "available songs" in lowered:
+        names = [os.path.splitext(song)[0] for song in songs]
+        speak("Available songs are: " + ", ".join(names))
+        return names
+
+    requested = _extract_song_query(query)
+    selected_song = None
+    if requested and requested not in ("random", "any", "something"):
+        exact_matches = [
+            song for song in songs
+            if os.path.splitext(song)[0].lower() == requested
+        ]
+        partial_matches = [
+            song for song in songs
+            if requested in os.path.splitext(song)[0].lower()
+        ]
+        matches = exact_matches or partial_matches
+        if not matches:
+            names = [os.path.splitext(song)[0] for song in songs[:5]]
+            speak(
+                f"I could not find a song matching {requested} in the songs folder. "
+                f"Available songs include: {', '.join(names)}"
+            )
+            return None
+        selected_song = matches[0]
+    else:
+        selected_song = random.choice(songs)
+
+    base_dir = os.path.realpath(songs_dir)
+    song_path = os.path.realpath(os.path.join(base_dir, selected_song))
+    if os.path.commonpath([base_dir, song_path]) != base_dir:
+        speak("Sorry, that song path is outside the songs directory.")
+        return None
+
+    song_name = os.path.splitext(selected_song)[0]
+    try:
+        speak(f"Playing {song_name}")
+        _open_audio_file(song_path)
+        return song_path
+    except Exception as e:
+        print(e)
+        speak(f"Sorry, I was unable to play {song_name}.")
+        return None
+
 
 if __name__ == "__main__":
     name = wishMe()
@@ -567,6 +667,21 @@ if __name__ == "__main__":
 
         elif "camera" in query or "take a photo" in query:
             ec.capture(0, "Jarvis-camera", "img.jpg")
+
+        elif any(phrase in query for phrase in (
+            'play local song',
+            'play song',
+            'play a song',
+            'play any song',
+            'play random song',
+            'play music',
+            'play some music',
+            'play from folder',
+            'play from directory',
+            'list songs',
+            'available songs',
+        )):
+            playLocalSong(query)
 
         elif 'play' in query:
             song = query.replace('play', '')
