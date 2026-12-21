@@ -85,6 +85,14 @@ To use ChatGPT, you would need an API key. To get the API Key follow the steps b
 
 ![Picture6](Documentation/Picture6.png)
 
+## Playing Local Songs
+
+You can place local audio files (`.mp3`, `.wav`, `.ogg`, `.flac`, `.m4a`) inside the `songs/` directory and ask Jarvis to play them:
+
+- `"play song"` or `"play music"` — plays a random song from `songs/`
+- `"play song <name>"` or `"play local song <name>"` — plays a matching song from `songs/`
+- `"list songs"` — reads out the songs available in `songs/`
+
 ## Contributing
 
 If you have a suggestion that would make this better, please fork the repo and create a pull request. You can also open an issue with the tag `enhancement`.
